@@ -18,6 +18,10 @@ const ESQUEMA = {
   Movimientos: ['id', 'fecha', 'hora', 'usuario', 'item_id', 'item', 'antes', 'despues', 'cambio', 'motivo'],
   Usuarios: ['usuario', 'clave', 'rol', 'nombre', 'activo'],
   Config: ['clave', 'valor'],
+  // Kardex almacén Productores
+  KItems: ['id', 'categoria', 'tipo', 'marca', 'descripcion', 'stock_inicial', 'stock', 'activo', 'creado_en', 'actualizado_en'],
+  KMovs: ['id', 'fecha', 'registrado_en', 'usuario', 'tipo', 'item_id', 'item', 'categoria', 'cantidad', 'saldo', 'persona',
+    'nota', 'foto', 'estado'],
 };
 
 // Stock inicial: "Free Marketing - Stock Activos - AJE ACTUALIZADO Noviembre.xlsx"
@@ -158,6 +162,14 @@ function doPost(e) {
     }
     const u = usuarioPorToken_(b.token);
     if (!u) return out_({ ok: false, code: 'auth', error: 'Tu sesión expiró. Vuelve a ingresar.' });
+    // Kardex Productores: rol "kardex" registra, rol "kardex_cliente" solo ve; Free ve y registra.
+    const K = { k_datos: kDatos_, k_mov: kMov_, k_item: kItem_, k_anular: kAnular_ }[b.tipo];
+    if (K) {
+      if (!/^(kardex|kardex_cliente|free)$/.test(u.rol)) return out_({ ok: false, code: 'auth', error: 'Este usuario no tiene acceso al kardex' });
+      if (b.tipo !== 'k_datos' && u.rol === 'kardex_cliente') return out_({ ok: false, code: 'auth', error: 'Este usuario solo puede ver el kardex' });
+      return out_(b.tipo === 'k_datos' ? K(b, u) : conLock_(function () { return K(b, u); }));
+    }
+    if (!/^(free|cliente)$/.test(u.rol)) return out_({ ok: false, code: 'auth', error: 'Este usuario no tiene acceso al inventario' });
     if (b.tipo === 'datos') return out_(datos_(u));
     if (u.rol !== 'free') return out_({ ok: false, code: 'auth', error: 'Solo el equipo Free puede modificar el inventario' });
     const fn = { guardar: guardar_, ajustar: ajustar_, foto: subirFoto_, eliminar: eliminar_, aviso: aviso_ }[b.tipo];
@@ -374,3 +386,270 @@ function norm_(s) { return limpio_(s).toLowerCase().normalize('NFD').replace(/[�
 function entero_(v) { const n = Number(v); return v === '' || v === null || !isFinite(n) ? null : Math.round(n); }
 function val_(m) { const e = new Error(m); e.val = true; return e; }
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+
+/* ------------------------------------------------------------------ */
+/* Kardex · Almacén Productores                                        */
+/* ------------------------------------------------------------------ */
+
+// Stock inicial: Excel del KAM de AJE (11 dic 2026). Todo en unidades.
+// [categoria, tipo, marca, descripcion, stock]
+const KSEMILLA = [
+  ["Merch", "Taper", "PULP", "mujer", 29],
+  ["Merch", "Taper", "PULP", "varón", 20],
+  ["Merch", "Tomatodo", "PULP", "mujer", 37],
+  ["Merch", "Tomatodo", "PULP", "varón", 22],
+  ["Merch", "Burbujas", "PULP", "", 157],
+  ["Merch", "Lápices", "PULP", "", 157],
+  ["Merch", "Mousepad", "VOLT", "", 12],
+  ["Merch", "Dispensadores", "", "de alcohol", 150],
+  ["Merch", "Gancheras", "D'GUSSTO", "", 135],
+  ["Merch", "Mandil", "BIG COLA", "navideño", 10],
+  ["Merch", "Portavasos", "BIG COLA", "navideño", 20],
+  ["Merch", "Mochila", "HEY FIT", "de tela", 10],
+  ["Merch", "Bloqueador", "", "", 5],
+  ["Merch", "Maletín", "ADIDAS", "verde", 12],
+  ["Merch", "Maletín", "ADIDAS", "negro", 5],
+  ["Merch", "Mochila", "ADIDAS", "morado", 3],
+  ["Merch", "Mochila", "ADIDAS", "verde", 9],
+  ["Merch", "Gorra", "ADIDAS", "azul", 3],
+  ["Merch", "Gorra", "ADIDAS", "blanca", 13],
+  ["Merch", "Portatomatodo", "ADIDAS", "", 18],
+  ["Merch", "Tomatodo", "ADIDAS", "", 18],
+  ["Merch", "Lonchera", "BUBBA", "", 18],
+  ["Merch", "Neceser", "BUBBA", "", 4],
+  ["Merch", "Vasos", "DEST", "", 320],
+  ["Merch", "Portaprecio", "", "acrílico", 150],
+  ["Merch", "Espejos", "", "luz led", 75],
+  ["Merch", "Langer", "VOLT", "", 4],
+  ["Merch", "Langer", "PAPI RICAS", "", 5],
+  ["Merch", "Langer", "HEY FIT", "", 12],
+  ["Merch", "Logo plastificado", "CIELO", "botella", 50],
+  ["Merch", "Logo plastificado", "HEY FIT", "botella", 50],
+  ["Merch", "Logo plastificado", "VOLT", "botella", 17],
+  ["Merch", "Llaveros", "BIG COLA", "lata", 5],
+  ["Merch", "Bolsa", "HEY FIT", "papel", 60],
+  ["Merch", "Tapaojo", "AMAYU", "", 15],
+  ["Merch", "Cartuchera", "AMAYU", "", 19],
+  ["Merch", "Casaca", "AMAYU", "", 8],
+  ["Merch", "Talonario", "", "AJE", 48],
+  ["Merch", "Talonario", "", "dia de la madre", 20],
+  ["Merch", "Casaca", "D'GUSSTO", "roja", 1],
+  ["Merch", "Cuchillo", "D'GUSSTO", "", 30],
+  ["Merch", "Mantequillera", "D'GUSSTO", "", 28],
+  ["Merch", "Langer", "D'GUSSTO", "", 28],
+  ["Merch", "Mandil", "D'GUSSTO", "", 20],
+  ["Merch", "Tapasol", "VOLT", "", 1900],
+  ["Merch", "Mangas", "VOLT", "", 2700],
+  ["Merch", "Bucket hat", "VOLT", "", 270],
+  ["Merch", "Beanies", "VOLT", "", 290],
+  ["Merch", "Aromatizantes", "VOLT-HEYFIT", "", 19000],
+  ["Merch", "Copa", "SIRANA", "", 21],
+  ["Merch", "Ánfora", "BIG COLA", "redonda", 3],
+  ["Merch", "Tomatodo", "BIG COLA", "grande redondo", 5],
+  ["Merch", "Medias", "CIELO", "antioxidante", 500],
+  ["Merch", "Medias", "HEY FIT", "turquesa", 250],
+  ["Merch", "Medias", "HEY FIT", "rosa", 250],
+  ["Merch", "Gorras navideñas", "AJE", "", 150],
+  ["Merch", "Módulo", "ORO", "", 3],
+  ["Merch", "Módulo", "VOLT", "", 3],
+  ["Merch", "Módulo", "DILYTE", "", 7],
+  ["Merch", "Módulo", "CIELO", "", 6],
+  ["Merch", "Módulo", "DEST", "", 6],
+  ["Merch", "Módulo", "D'GUSSTO", "", 5],
+  ["Merch", "Módulo", "D'GUSSTO panetón", "", 3],
+  ["Vestimenta", "Polos", "VOLT", "cruceristas", 150],
+  ["Vestimenta", "Polos", "BIG COLA", "cruceristas", 200],
+  ["Vestimenta", "Polos", "SPORADE", "cruceristas", 280],
+  ["Vestimenta", "Polos", "KR", "cruceristas", 140],
+  ["Vestimenta", "Polos", "HEY FIT", "cruceristas", 40],
+  ["Vestimenta", "Polos", "D'GUSSTO", "clásicos", 90],
+  ["Vestimenta", "Polos", "DEST", "clásicos", 115],
+  ["Vestimenta", "Polos", "SPORADE", "clásicos", 90],
+  ["Vestimenta", "Polos", "VOLT", "clásicos", 20],
+  ["Vestimenta", "Polos", "BIG COLA", "clásicos", 40],
+  ["Vestimenta", "Polos piqué", "VOLT", "talla L mujer", 1],
+  ["Vestimenta", "Polos piqué", "VOLT", "talla M mujer", 1],
+  ["Vestimenta", "Polos piqué", "VOLT", "talla S varón", 2],
+  ["Vestimenta", "Polos piqué", "HEY FIT", "talla M varón", 3],
+  ["Vestimenta", "Polos piqué", "D'GUSSTO", "talla L varón", 1],
+  ["Vestimenta", "Polos piqué", "D'GUSSTO", "talla S varón", 1],
+  ["Vestimenta", "Polos piqué", "DEST", "talla XXL mujer", 1],
+  ["Vestimenta", "Polos piqué", "DEST", "talla XXL varón", 5],
+  ["Vestimenta", "Polos piqué", "DEST", "talla XL varón", 3],
+  ["Vestimenta", "Polos piqué", "DEST", "talla M mujer", 1],
+  ["Vestimenta", "Polos piqué", "PAPI RICAS", "talla XXL mujer", 1],
+  ["Vestimenta", "Polos piqué", "PAPI RICAS", "talla M mujer", 1],
+  ["Vestimenta", "Polos piqué", "PAPI RICAS", "talla S varón", 1],
+  ["Vestimenta", "Gorras", "CIELO verde", "clásicas", 17],
+  ["Vestimenta", "Gorras", "CIELO rojo", "clásicas", 38],
+  ["Vestimenta", "Gorras", "D'GUSSTO", "clásicas", 25],
+  ["Vestimenta", "Gorras", "D'GUSSTO panetón", "clásicas", 130],
+  ["Vestimenta", "Gorras", "DEST", "clásicas", 12],
+  ["Vestimenta", "Gorras", "ORO", "clásicas", 2],
+  ["Vestimenta", "Gorras", "DILYTE", "clásicas", 18],
+  ["Vestimenta", "Gorras", "PAPI RICAS", "clásicas", 90],
+  ["Vestimenta", "Gorras", "PAPI RICAS", "cruceristas", 33],
+  ["Vestimenta", "Gorras", "CIFRUT", "cruceristas", 25],
+  ["Vestimenta", "Gorras", "VOLT", "cruceristas", 25],
+  ["Vestimenta", "Gorras", "BIG COLA", "cruceristas", 90],
+  ["Vestimenta", "Conjunto", "BIG COLA", "anfitriona", 1],
+  ["Vestimenta", "Conjunto", "VOLT", "anfitriona", 1],
+  ["Vestimenta", "Enterizo ajustado", "BIG COLA", "anfitriona", 1],
+  ["Vestimenta", "Enterizo suelto", "BIG COLA", "anfitriona", 1],
+  ["Vestimenta", "Polo top", "BIG COLA", "anfitriona", 1],
+  ["Vestimenta", "Falda short", "BIG COLA", "anfitriona", 1],
+  ["Vestimenta", "Camisa", "BIG COLA", "anfitriona", 2],
+  ["Vestimenta", "Pantalón", "CIELO rojo", "anfitriona", 2],
+  ["Vestimenta", "Pantalón", "CIELO verde", "anfitriona", 1],
+  ["Vestimenta", "Pantalón", "ORO", "anfitriona", 2],
+  ["Vestimenta", "Enterizo", "ORO", "anfitriona", 1],
+  ["Vestimenta", "Bividi", "ORO", "anfitriona", 2],
+  ["Vestimenta", "Falda short", "ORO", "anfitriona", 2],
+  ["Vestimenta", "Manga cero", "ORO", "anfitriona", 2],
+  ["Vestimenta", "Casaca", "VOLT", "anfitriona", 1],
+  ["Vestimenta", "Enterizo", "VOLT", "anfitriona", 1],
+  ["Vestimenta", "Pantalón", "VOLT", "anfitriona", 0],
+  ["Vestimenta", "Vestido", "HEY FIT", "anfitriona", 3],
+  ["Vestimenta", "Vestido", "CIELO", "anfitriona", 1],
+  ["Vestimenta", "Casaca", "VOLT", "talla S", 70],
+  ["Vestimenta", "Casaca", "VOLT", "talla M", 104],
+  ["Vestimenta", "Casaca", "VOLT", "talla L", 170],
+  ["Producto", "Botella", "HEY FIT", "600ml", 35],
+  ["Producto", "Botella", "HEY FIT", "1.5 lt", 18],
+  ["Producto", "Botella", "CIELO antiox.", "600 ml", 25],
+  ["Producto", "Caja", "PULP", "145 ml", 7],
+  ["Producto", "Lata", "HEY FIT", "", 5],
+  ["Producto", "Lata", "VOLT", "", 13],
+  ["Producto", "Lata", "BIG COLA", "", 5],
+  ["Producto", "Lata", "ORO", "", 8],
+  ["Producto", "Spaghetti", "D'GUSSTO", "", 65],
+  ["Producto", "Trozos durazno", "PULP", "", 24],
+  ["Producto", "Mayonesa", "D'GUSSTO", "", 44],
+  ["Producto", "Sabromoto", "D'GUSSTO", "", 48],
+  ["Producto", "Atún", "D'GUSSTO", "", 2],
+  ["Producto", "Aceite", "FUSION", "", 2],
+  ["Producto", "Gelatina", "D'GUSSTO", "", 30],
+  ["Producto", "Panetón", "D'GUSSTO", "", 26],
+  ["Producto", "Panetón", "FUSION", "", 2],
+];
+const K_CATEGORIAS = ['Merch', 'Vestimenta', 'Producto'];
+
+/** Correr una vez: crea las hojas del kardex, carga el stock inicial y los 2 usuarios. Muestra los accesos en el registro. */
+function kSetup() {
+  const ss = ss_();
+  ['KItems', 'KMovs'].forEach(function (n) {
+    let h = ss.getSheetByName(n);
+    if (!h) h = ss.insertSheet(n);
+    if (h.getLastRow() === 0) {
+      h.getRange(1, 1, 1, ESQUEMA[n].length).setValues([ESQUEMA[n]]).setFontWeight('bold');
+      h.setFrozenRows(1);
+    }
+  });
+  if (leer_('KItems').length === 0) {
+    const t = ahora_(), sello = t.fecha + ' ' + t.hora;
+    const filas = KSEMILLA.map(function (s, i) {
+      const o = { id: 'k' + ('00' + (i + 1)).slice(-3), categoria: s[0], tipo: s[1], marca: s[2], descripcion: s[3],
+        stock_inicial: s[4], stock: s[4], activo: 'SI', creado_en: sello, actualizado_en: sello };
+      return ESQUEMA.KItems.map(function (k) { return o[k]; });
+    });
+    hoja_('KItems').getRange(2, 1, filas.length, ESQUEMA.KItems.length).setValues(filas);
+  }
+  const us = leer_('Usuarios');
+  if (!us.some(function (u) { return u.rol === 'kardex'; }))
+    agregar_('Usuarios', { usuario: 'almacen', clave: claveAleatoria_(), rol: 'kardex', nombre: 'Almacén Productores', activo: 'SI' });
+  if (!us.some(function (u) { return u.rol === 'kardex_cliente'; }))
+    agregar_('Usuarios', { usuario: 'ajeproductores', clave: claveAleatoria_(), rol: 'kardex_cliente', nombre: 'AJE · Productores', activo: 'SI' });
+  if (!P.getProperty('K_FOLDER_ID')) {
+    const f = DriveApp.getFolderById(P.getProperty('FOLDER_ID')).createFolder('Kardex Productores');
+    try { f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { }
+    P.setProperty('K_FOLDER_ID', f.getId());
+  }
+  leer_('Usuarios').filter(function (u) { return /^kardex/.test(u.rol); }).forEach(function (u) {
+    Logger.log(u.rol + ' → usuario: ' + u.usuario + ' · contraseña: ' + u.clave);
+  });
+  Logger.log('Ítems kardex: ' + leer_('KItems').length);
+}
+
+function kItemPub_(i) {
+  return { id: i.id, categoria: i.categoria, tipo: i.tipo, marca: i.marca, descripcion: i.descripcion,
+    stock_inicial: Number(i.stock_inicial) || 0, stock: Number(i.stock) || 0 };
+}
+
+function kDatos_(b, u) {
+  const items = leer_('KItems').filter(function (i) { return !/^no$/i.test(i.activo); }).map(kItemPub_);
+  const movs = leer_('KMovs').reverse().map(function (m) {
+    return { id: m.id, fecha: fechaTxt_(m.fecha), registrado_en: m.registrado_en instanceof Date ? Utilities.formatDate(m.registrado_en, TZ, 'yyyy-MM-dd HH:mm') : String(m.registrado_en || ''),
+      usuario: m.usuario, tipo: m.tipo, item_id: m.item_id, item: m.item, categoria: m.categoria, cantidad: Number(m.cantidad) || 0,
+      saldo: Number(m.saldo) || 0, persona: m.persona, nota: m.nota, foto: m.foto, estado: m.estado || 'OK' };
+  });
+  return { ok: true, usuario: publico_(u), items: items, movimientos: movs, categorias: K_CATEGORIAS, servidor: ahora_() };
+}
+
+function kNombre_(i) { return [i.tipo, i.marca, i.descripcion].filter(String).join(' · '); }
+
+function kFoto_(data, nombre) {
+  const m = String(data || '').match(/^data:(image\/[a-z+]+);base64,(.+)$/);
+  if (!m) return '';
+  const blob = Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], (nombre + '_' + Date.now()).replace(/[^\w.-]+/g, '_').slice(0, 80) + '.jpg');
+  const file = DriveApp.getFolderById(P.getProperty('K_FOLDER_ID') || P.getProperty('FOLDER_ID')).createFile(blob);
+  try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { }
+  return 'https://drive.google.com/file/d/' + file.getId() + '/view';
+}
+
+function kMov_(b, u) {
+  const m = b.mov || {};
+  const id = limpio_(m.id) || ('km' + Date.now().toString(36));
+  const previo = fila_('KMovs', id);
+  if (previo) return { ok: true, duplicado: true, id: id, saldo: Number(previo.obj.saldo) || 0 };
+  const tipo = m.tipo === 'Salida' ? 'Salida' : m.tipo === 'Ingreso' ? 'Ingreso' : '';
+  if (!tipo) throw val_('Elige Ingreso o Salida');
+  const cant = entero_(m.cantidad);
+  if (!cant || cant <= 0) throw val_('La cantidad debe ser mayor a 0');
+  const persona = limpio_(m.persona);
+  if (!persona) throw val_(tipo === 'Salida' ? 'Escribe a quién se le entrega' : 'Escribe de quién se recibe');
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(m.fecha || '') ? m.fecha : ahora_().fecha;
+  const fila = fila_('KItems', m.item_id);
+  if (!fila || /^no$/i.test(fila.obj.activo)) throw val_('El ítem ya no existe');
+  const antes = Number(fila.obj.stock) || 0;
+  const saldo = tipo === 'Ingreso' ? antes + cant : antes - cant;
+  if (saldo < 0) throw val_('No hay stock suficiente: quedan ' + antes + ' de ' + kNombre_(fila.obj));
+  const foto = kFoto_(m.foto, kNombre_(fila.obj));
+  const t = ahora_(), sello = t.fecha + ' ' + t.hora;
+  escribir_('KItems', fila.n, { stock: saldo, actualizado_en: sello });
+  agregar_('KMovs', { id: id, fecha: "'" + fecha, registrado_en: sello, usuario: u.nombre, tipo: tipo, item_id: fila.obj.id,
+    item: kNombre_(fila.obj), categoria: fila.obj.categoria, cantidad: cant, saldo: saldo, persona: persona,
+    nota: limpio_(m.nota), foto: foto, estado: 'OK' });
+  return { ok: true, id: id, saldo: saldo, foto: foto };
+}
+
+function kItem_(b, u) {
+  const it = b.item || {};
+  const tipo = limpio_(it.tipo);
+  if (!tipo) throw val_('Escribe qué es (ej. Polo, Gorra, Botella)');
+  if (K_CATEGORIAS.indexOf(it.categoria) < 0) throw val_('Elige una categoría');
+  const ya = leer_('KItems').find(function (i) {
+    return !/^no$/i.test(i.activo) && i.categoria === it.categoria && norm_(i.tipo) === norm_(tipo) &&
+      norm_(i.marca) === norm_(it.marca) && norm_(i.descripcion) === norm_(it.descripcion);
+  });
+  if (ya) throw val_('Ese ítem ya existe en el kardex');
+  const t = ahora_(), sello = t.fecha + ' ' + t.hora;
+  const id = 'k' + Date.now().toString(36);
+  agregar_('KItems', { id: id, categoria: it.categoria, tipo: tipo, marca: limpio_(it.marca), descripcion: limpio_(it.descripcion),
+    stock_inicial: 0, stock: 0, activo: 'SI', creado_en: sello, actualizado_en: sello });
+  return { ok: true, item: kItemPub_(fila_('KItems', id).obj) };
+}
+
+function kAnular_(b, u) {
+  const f = fila_('KMovs', b.id);
+  if (!f) throw val_('El movimiento no existe');
+  if (f.obj.estado === 'ANULADO') return { ok: true };
+  const fi = fila_('KItems', f.obj.item_id);
+  if (!fi) throw val_('El ítem ya no existe');
+  const antes = Number(fi.obj.stock) || 0, c = Number(f.obj.cantidad) || 0;
+  const nuevo = f.obj.tipo === 'Ingreso' ? antes - c : antes + c;
+  if (nuevo < 0) throw val_('No se puede anular: el stock quedaría negativo');
+  const t = ahora_(), sello = t.fecha + ' ' + t.hora;
+  escribir_('KItems', fi.n, { stock: nuevo, actualizado_en: sello });
+  escribir_('KMovs', f.n, { estado: 'ANULADO', nota: (f.obj.nota ? f.obj.nota + ' · ' : '') + 'Anulado por ' + u.nombre + ' ' + sello });
+  return { ok: true, stock: nuevo };
+}
