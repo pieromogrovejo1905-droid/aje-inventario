@@ -92,6 +92,10 @@ button.row:active{background:var(--s2)}
 .tag.in{background:var(--oksoft);color:var(--ok)}.tag.out{background:var(--badsoft);color:var(--bad)}.tag.an{background:var(--s2);color:var(--muted)}
 .dot{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:18px;flex:none}
 .dot.in{background:var(--oksoft);color:var(--ok)}.dot.out{background:var(--badsoft);color:var(--bad)}.dot.an{background:var(--s2);color:var(--muted)}
+.row img.th{width:46px;height:46px;border-radius:10px;object-fit:cover;flex:none;background:var(--s2);border:1px solid var(--line)}
+.tbl img.th{width:34px;height:34px;border-radius:8px;object-fit:cover;vertical-align:middle;margin-right:8px;border:1px solid var(--line)}
+.ifoto{display:block;width:100%;max-height:300px;object-fit:contain;background:var(--s2);border-radius:12px;border:1px solid var(--line);margin-bottom:12px}
+.fbtns{display:flex;gap:8px;margin-top:12px}.fbtns .sbtn{flex:1}
 .zero b{color:var(--muted)}.low b{color:var(--warn)}
 .anul .mi b{text-decoration:line-through;color:var(--muted)}
 .empty{padding:26px 14px;text-align:center;color:var(--muted);font-size:13.5px}
@@ -125,7 +129,7 @@ body.cli nav.tabs{display:none}
 .sh-f .w{max-width:560px;margin:0 auto}
 .btn.in{background:var(--ok)}.btn.out{background:var(--bad)}
 .sel{display:flex;align-items:center;gap:12px;background:var(--sf);border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;width:100%;text-align:left}
-.sel .mi{flex:1;min-width:0}.sel b{display:block;font-weight:800}.sel small{color:var(--muted);font-size:12.5px}
+.sel .mi{flex:1;min-width:0}.sel img.th{width:46px;height:46px;border-radius:10px;object-fit:cover;flex:none}.sel b{display:block;font-weight:800}.sel small{color:var(--muted);font-size:12.5px}
 .sel .st{text-align:right}.sel .st b{font-size:20px}.sel .ch{color:var(--blue);font-weight:800;font-size:13px}
 .qty{display:grid;grid-template-columns:60px 1fr 60px;gap:10px;align-items:center}
 .qty button{height:60px;border-radius:16px;border:1.5px solid var(--line);background:#fff;font-size:28px;font-weight:700;color:var(--blue)}
@@ -240,6 +244,9 @@ const fmt = n => Number(n || 0).toLocaleString('es-PE');
 const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
 const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic'];
 const fFecha = f => { const m = String(f || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? (+m[3]) + ' ' + MES[+m[2] - 1] : f || ''; };
+const fotoId = u => (String(u || '').match(/\/d\/([\w-]+)/) || [])[1];
+const fotoSrc = (u, w = 400) => /^data:/.test(u || '') ? u : fotoId(u) ? `https://drive.google.com/thumbnail?id=${fotoId(u)}&sz=w${w}` : '';
+const miniF = (i, cl = 'th') => i.foto ? `<img class="${cl}" src="${esc(fotoSrc(i.foto, 160))}" alt="" loading="lazy">` : '';
 const nombre = i => [i.tipo, i.marca, i.descripcion].filter(Boolean).join(' · ');
 const sub = i => [i.marca, i.descripcion].filter(Boolean).join(' · ');
 
@@ -402,7 +409,7 @@ function chipsCat(sel, attr) {
 }
 function filaItem(i, attr = 'data-kx') {
   const cl = i.stock <= 0 ? 'zero' : i.stock <= BAJO ? 'low' : '';
-  return `<button class="row" ${attr}="${esc(i.id)}"><span class="mi"><b>${esc(i.tipo)}</b><small>${esc(sub(i) || i.categoria)}${sub(i) ? ' · ' + esc(i.categoria) : ''}</small></span>
+  return `<button class="row" ${attr}="${esc(i.id)}">${miniF(i)}<span class="mi"><b>${esc(i.tipo)}</b><small>${esc(sub(i) || i.categoria)}${sub(i) ? ' · ' + esc(i.categoria) : ''}</small></span>
     <span class="q ${cl}"><b class="num">${fmt(i.stock)}</b><small>${i.stock <= 0 ? 'sin stock' : i.stock <= BAJO ? 'stock bajo' : 'unid.'}</small></span></button>`;
 }
 
@@ -493,7 +500,7 @@ function vResumen() {
   <div class="mob list">${tl.slice(0, F.lim).map(m => filaMov(m)).join('') || '<div class="empty">Sin movimientos en este periodo.</div>'}${tl.length > F.lim ? '<button class="more" id="bMasR">Ver más</button>' : ''}</div>
   <h2 style="margin-top:22px">Stock por ítem <span class="sm muted" style="font-weight:600">· toca uno para ver su kardex</span></h2>
   <div class="desk tblw"><table class="tbl"><thead><tr><th>Categoría</th><th>Ítem</th><th>Marca</th><th>Detalle</th><th class="r">Inicial</th><th class="r">Ingresos</th><th class="r">Salidas</th><th class="r">Stock</th></tr></thead><tbody>
-  ${sItems.map(i => { const mi = ok.filter(m => m.item_id === i.id); return `<tr data-kxr="${esc(i.id)}" style="cursor:pointer"><td>${esc(i.categoria)}</td><td><b style="font-weight:700">${esc(i.tipo)}</b></td><td>${esc(i.marca)}</td><td class="muted">${esc(i.descripcion)}</td><td class="r num">${fmt(i.stock_inicial)}</td><td class="r num" style="color:var(--ok)">${fmt(sum(mi, 'Ingreso'))}</td><td class="r num" style="color:var(--bad)">${fmt(sum(mi, 'Salida'))}</td><td class="r num"><b style="color:${i.stock <= 0 ? 'var(--muted)' : i.stock <= BAJO ? 'var(--warn)' : 'var(--fg)'}">${fmt(i.stock)}</b></td></tr>`; }).join('')}
+  ${sItems.map(i => { const mi = ok.filter(m => m.item_id === i.id); return `<tr data-kxr="${esc(i.id)}" style="cursor:pointer"><td>${esc(i.categoria)}</td><td style="white-space:nowrap">${miniF(i)}<b style="font-weight:700">${esc(i.tipo)}</b></td><td>${esc(i.marca)}</td><td class="muted">${esc(i.descripcion)}</td><td class="r num">${fmt(i.stock_inicial)}</td><td class="r num" style="color:var(--ok)">${fmt(sum(mi, 'Ingreso'))}</td><td class="r num" style="color:var(--bad)">${fmt(sum(mi, 'Salida'))}</td><td class="r num"><b style="color:${i.stock <= 0 ? 'var(--muted)' : i.stock <= BAJO ? 'var(--warn)' : 'var(--fg)'}">${fmt(i.stock)}</b></td></tr>`; }).join('')}
   </tbody></table></div>
   <div class="mob list">${sItems.map(i => filaItem(i, 'data-kxr')).join('')}</div>
   <p class="foot">Free Marketing para AJE · Kardex almacén Productores${D.servidor ? ' · actualizado ' + fFecha(D.servidor.fecha) + ' ' + esc(D.servidor.hora) : ''}</p>`;
@@ -516,9 +523,10 @@ function csv(nom, filas) {
 const sh = $('#sheet');
 function abrirSheet(html, cls, titulo) {
   sh.innerHTML = `<div class="sh-h ${cls}"><button id="shX" aria-label="Cerrar">‹</button><b>${titulo}</b></div>${html}`;
-  sh.classList.remove('hid'); document.body.style.overflow = 'hidden';
+  const yaAbierto = !sh.classList.contains('hid');
+  sh.classList.remove('hid'); document.body.style.overflow = 'hidden'; sh.scrollTop = 0;
   $('#shX').onclick = cerrarSheet;
-  history.pushState({ sh: 1 }, '');
+  if (!yaAbierto) history.pushState({ sh: 1 }, '');
 }
 function cerrarSheet(sinHist) { if (sh.classList.contains('hid')) return; sh.classList.add('hid'); sh.innerHTML = ''; document.body.style.overflow = ''; if (sinHist !== true && history.state && history.state.sh) history.back(); }
 addEventListener('popstate', () => cerrarSheet(true));
@@ -527,9 +535,8 @@ addEventListener('popstate', () => cerrarSheet(true));
 const R = { tipo: 'Salida', item: null, cant: 1, persona: '', fecha: '', nota: '', foto: '' };
 function abrirReg(tipo, itemId) {
   if (!puedeEditar()) return;
-  if (!sh.classList.contains('hid')) cerrarSheet();
   Object.assign(R, { tipo, item: itemId || null, cant: 1, persona: '', fecha: hoy(), nota: '', foto: '' });
-  setTimeout(() => { abrirSheet('<div class="sh-b"><div class="w" id="rB"></div></div><div class="sh-f"><div class="w"><button class="btn" id="rG"></button></div></div>', tipo === 'Ingreso' ? 'in' : 'out', tipo === 'Ingreso' ? 'Registrar ingreso' : 'Registrar salida'); pintarReg(); if (!R.item) elegirItem(); }, itemId ? 30 : 0);
+  (f => itemId ? f() : f())(() => { abrirSheet('<div class="sh-b"><div class="w" id="rB"></div></div><div class="sh-f"><div class="w"><button class="btn" id="rG"></button></div></div>', tipo === 'Ingreso' ? 'in' : 'out', tipo === 'Ingreso' ? 'Registrar ingreso' : 'Registrar salida'); pintarReg(); if (!R.item) elegirItem(); });
 }
 function pintarReg() {
   const { ix } = vista(); const it = ix[R.item];
@@ -539,7 +546,7 @@ function pintarReg() {
   $('#rB').innerHTML = `
     <div class="seg tipo" style="width:100%"><button style="flex:1" class="${ing ? 'on in' : ''}" data-t="Ingreso">↓ Ingreso</button><button style="flex:1" class="${!ing ? 'on out' : ''}" data-t="Salida">↑ Salida</button></div>
     <label class="f">Ítem
-      <button class="sel" id="rI">${it ? `<span class="mi"><b>${esc(it.tipo)}</b><small>${esc(sub(it))}${sub(it) ? ' · ' : ''}${esc(it.categoria)}</small></span><span class="st"><b class="num">${fmt(it.stock)}</b><small class="muted">en stock</small></span>` : '<span class="mi"><b style="color:var(--blue)">Elegir ítem…</b><small>Busca por nombre, marca o talla</small></span><span class="ch">›</span>'}</button></label>
+      <button class="sel" id="rI">${it ? `${miniF(it)}<span class="mi"><b>${esc(it.tipo)}</b><small>${esc(sub(it))}${sub(it) ? ' · ' : ''}${esc(it.categoria)}</small></span><span class="st"><b class="num">${fmt(it.stock)}</b><small class="muted">en stock</small></span>` : '<span class="mi"><b style="color:var(--blue)">Elegir ítem…</b><small>Busca por nombre, marca o talla</small></span><span class="ch">›</span>'}</button></label>
     <label class="f">Cantidad (unidades)
       <div class="qty"><button type="button" id="rM">−</button><input class="inp num" id="rC" inputmode="numeric" pattern="[0-9]*" value="${R.cant}"><button type="button" id="rP">+</button></div>
       <div class="quick">${[5, 10, 20, 50, 100].map(n => `<button type="button" data-q="${n}">${n}</button>`).join('')}${it && !ing && it.stock > 0 ? `<button type="button" data-q="${it.stock}">Todo (${fmt(it.stock)})</button>` : ''}</div>
@@ -621,14 +628,26 @@ function abrirKardex(id) {
   const ok = ms.filter(m => m.estado !== 'ANULADO');
   const s = t => ok.filter(m => m.tipo === t).reduce((a, m) => a + m.cantidad, 0);
   abrirSheet(`<div class="sh-b"><div class="w">
-    <div class="card"><div class="kx-h"><div><b style="font-size:18px;font-weight:800;display:block">${esc(it.tipo)}</b><span class="sm muted">${esc(sub(it))}${sub(it) ? ' · ' : ''}${esc(it.categoria)}</span></div>
+    <div class="card">${it.foto ? `<a href="${esc(/^data:/.test(it.foto) ? '#' : it.foto)}" target="_blank" rel="noopener"><img class="ifoto" src="${esc(fotoSrc(it.foto, 1000))}" alt="Foto de ${esc(it.tipo)}"></a>` : ''}<div class="kx-h"><div><b style="font-size:18px;font-weight:800;display:block">${esc(it.tipo)}</b><span class="sm muted">${esc(sub(it))}${sub(it) ? ' · ' : ''}${esc(it.categoria)}</span></div>
     <div class="st"><b class="num">${fmt(it.stock)}</b><span class="sm muted">en stock</span></div></div>
-    <div class="kpis" style="margin-top:12px;grid-template-columns:repeat(3,1fr)"><div class="kpi"><small>Inicial</small><b class="num" style="font-size:19px">${fmt(it.stock_inicial)}</b></div><div class="kpi g"><small>Ingresos</small><b class="num" style="font-size:19px">${fmt(s('Ingreso'))}</b></div><div class="kpi r"><small>Salidas</small><b class="num" style="font-size:19px">${fmt(s('Salida'))}</b></div></div></div>
+    <div class="kpis" style="margin-top:12px;grid-template-columns:repeat(3,1fr)"><div class="kpi"><small>Inicial</small><b class="num" style="font-size:19px">${fmt(it.stock_inicial)}</b></div><div class="kpi g"><small>Ingresos</small><b class="num" style="font-size:19px">${fmt(s('Ingreso'))}</b></div><div class="kpi r"><small>Salidas</small><b class="num" style="font-size:19px">${fmt(s('Salida'))}</b></div></div>
+    ${puedeEditar() ? `<div class="fbtns"><button class="sbtn" id="kfB">📷 ${it.foto ? 'Cambiar foto' : 'Agregar foto del ítem'}</button>${it.foto ? '<button class="sbtn" id="kfQ" style="color:var(--bad);flex:0 0 auto">Quitar</button>' : ''}</div><input type="file" accept="image/*" capture="environment" id="kfI" class="hid">` : ''}</div>
     ${puedeEditar() ? `<div class="kx-btns"><button class="btn in" data-r="Ingreso">↓ Ingreso</button><button class="btn out" data-r="Salida" ${it.stock <= 0 ? 'disabled' : ''}>↑ Salida</button></div>` : ''}
     <div class="list">${ms.map(m => filaMov(m, false)).join('')}
       <div class="row"><span class="dot an">•</span><span class="mi"><b>Stock inicial</b><small>Carga del Excel · 11 dic 2026</small></span><span class="q"><b class="num">${fmt(it.stock_inicial)}</b><small>saldo</small></span></div></div>
   </div></div>`, 'neu', 'Kardex del ítem');
   sh.querySelectorAll('[data-r]').forEach(b => b.onclick = () => abrirReg(b.dataset.r, id));
+  const kb = $('#kfB'), kq = $('#kfQ');
+  const subir = async (body, txt) => {
+    const bt = kb; bt.disabled = true; bt.textContent = txt;
+    try {
+      const r = await api({ tipo: 'k_foto_item', id, ...body }); if (!r.ok) throw new Error(r.error);
+      const x = D.items.find(i => i.id === id); if (x) x.foto = r.foto; localStorage.setItem(CK, JSON.stringify(D));
+      toast(r.foto ? 'Foto guardada' : 'Foto quitada'); pintar(); abrirKardex(id);
+    } catch (e) { toast(e.message || 'Sin conexión: inténtalo con señal'); bt.disabled = false; bt.textContent = '📷 Reintentar foto'; }
+  };
+  if (kb) { kb.onclick = () => $('#kfI').click(); $('#kfI').onchange = async e => { const f = e.target.files[0]; if (!f) return; let d; try { d = await comprimir(f); } catch (x) { return toast('No se pudo leer la foto'); } subir({ foto: d }, 'Subiendo foto…'); }; }
+  if (kq) kq.onclick = () => { if (confirm('¿Quitar la foto de este ítem?')) subir({ quitar: true }, 'Quitando…'); };
   sh.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => abrirMov(b.dataset.mv));
 }
 
@@ -656,7 +675,7 @@ function abrirMov(id) {
       catch (x) { toast(x.message || 'Sin conexión: inténtalo con señal'); a.disabled = false; a.textContent = 'Anular este movimiento'; }
     };
   };
-  if (!sh.classList.contains('hid')) { cerrarSheet(); setTimeout(ver, 30); } else ver();
+  ver();
 }
 
 // Nuevo ítem
@@ -675,8 +694,8 @@ function abrirNuevo() {
     try {
       const r = await api({ tipo: 'k_item', item: { categoria: cat, tipo: $('#nT').value, marca: $('#nM').value, descripcion: $('#nD').value } });
       if (!r.ok) throw new Error(r.error);
-      D.items.push(r.item); cerrarSheet(); toast('Ítem creado'); pintar();
-      setTimeout(() => abrirReg('Ingreso', r.item.id), 60);
+      D.items.push(r.item); toast('Ítem creado'); pintar();
+      abrirReg('Ingreso', r.item.id);
     } catch (x) { toast(x.message || 'Sin conexión'); g.disabled = false; g.textContent = 'Crear ítem'; }
   };
 }
@@ -702,6 +721,7 @@ function demoApi(b) {
       it.stock = s; db.movimientos.unshift({ id: m.id, fecha: m.fecha, registrado_en: t.fecha + ' ' + t.hora, usuario: 'Almacén Productores', tipo: m.tipo, item_id: it.id, item: nombre(it), categoria: it.categoria, cantidad: m.cantidad, saldo: s, persona: m.persona, nota: m.nota, foto: m.foto ? '#' : '', estado: 'OK' });
       save(); return { ok: true, saldo: s };
     }
+    if (b.tipo === 'k_foto_item') { const it = db.items.find(i => i.id === b.id); it.foto = b.quitar ? '' : b.foto; save(); return { ok: true, foto: it.foto }; }
     if (b.tipo === 'k_anular') { const m = db.movimientos.find(x => x.id === b.id), it = db.items.find(i => i.id === m.item_id); it.stock += m.tipo === 'Ingreso' ? -m.cantidad : m.cantidad; m.estado = 'ANULADO'; save(); return { ok: true }; }
     if (b.tipo === 'k_item') { const i = { id: 'd' + Date.now(), categoria: b.item.categoria, tipo: b.item.tipo, marca: b.item.marca, descripcion: b.item.descripcion, stock_inicial: 0, stock: 0 }; if (!i.tipo) return { ok: false, error: 'Escribe qué es' }; db.items.push(i); save(); return { ok: true, item: i }; }
     return { ok: false, error: '?' };

@@ -19,7 +19,7 @@ const ESQUEMA = {
   Usuarios: ['usuario', 'clave', 'rol', 'nombre', 'activo'],
   Config: ['clave', 'valor'],
   // Kardex almacén Productores
-  KItems: ['id', 'categoria', 'tipo', 'marca', 'descripcion', 'stock_inicial', 'stock', 'activo', 'creado_en', 'actualizado_en'],
+  KItems: ['id', 'categoria', 'tipo', 'marca', 'descripcion', 'stock_inicial', 'stock', 'activo', 'creado_en', 'actualizado_en', 'foto'],
   KMovs: ['id', 'fecha', 'registrado_en', 'usuario', 'tipo', 'item_id', 'item', 'categoria', 'cantidad', 'saldo', 'persona',
     'nota', 'foto', 'estado'],
 };
@@ -163,7 +163,7 @@ function doPost(e) {
     const u = usuarioPorToken_(b.token);
     if (!u) return out_({ ok: false, code: 'auth', error: 'Tu sesión expiró. Vuelve a ingresar.' });
     // Kardex Productores: rol "kardex" registra, rol "kardex_cliente" solo ve; Free ve y registra.
-    const K = { k_datos: kDatos_, k_mov: kMov_, k_item: kItem_, k_anular: kAnular_ }[b.tipo];
+    const K = { k_datos: kDatos_, k_mov: kMov_, k_item: kItem_, k_anular: kAnular_, k_foto_item: kFotoItem_ }[b.tipo];
     if (K) {
       if (!/^(kardex|kardex_cliente|free)$/.test(u.rol)) return out_({ ok: false, code: 'auth', error: 'Este usuario no tiene acceso al kardex' });
       if (b.tipo !== 'k_datos' && u.rol === 'kardex_cliente') return out_({ ok: false, code: 'auth', error: 'Este usuario solo puede ver el kardex' });
@@ -572,7 +572,24 @@ function kSetup() {
 
 function kItemPub_(i) {
   return { id: i.id, categoria: i.categoria, tipo: i.tipo, marca: i.marca, descripcion: i.descripcion,
-    stock_inicial: Number(i.stock_inicial) || 0, stock: Number(i.stock) || 0 };
+    stock_inicial: Number(i.stock_inicial) || 0, stock: Number(i.stock) || 0, foto: String(i.foto || '') };
+}
+
+/** Foto de referencia de un ítem (la ve también el cliente). */
+function kFotoItem_(b, u) {
+  const h = hoja_('KItems');
+  const cab = h.getRange(1, 1, 1, h.getLastColumn()).getValues()[0];
+  if (cab.indexOf('foto') < 0) h.getRange(1, cab.length + 1).setValue('foto').setFontWeight('bold');
+  const fila = fila_('KItems', b.id);
+  if (!fila || /^no$/i.test(fila.obj.activo)) throw val_('El ítem ya no existe');
+  let url = '';
+  if (!b.quitar) {
+    url = kFoto_(b.foto, 'item_' + kNombre_(fila.obj));
+    if (!url) throw val_('La foto no es válida');
+  }
+  const t = ahora_();
+  escribir_('KItems', fila.n, { foto: url, actualizado_en: t.fecha + ' ' + t.hora });
+  return { ok: true, foto: url };
 }
 
 function kDatos_(b, u) {
