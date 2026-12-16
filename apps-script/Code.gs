@@ -670,3 +670,35 @@ function kAnular_(b, u) {
   escribir_('KMovs', f.n, { estado: 'ANULADO', nota: (f.obj.nota ? f.obj.nota + ' · ' : '') + 'Anulado por ' + u.nombre + ' ' + sello });
   return { ok: true, stock: nuevo };
 }
+
+/**
+ * Inventario actualizado (Excel 16 dic 2026): nueva base del kardex.
+ * Cambia stock inicial y stock por igual (los movimientos ya registrados se mantienen), renombra 2 ítems y agrega 6.
+ * Se puede correr una sola vez; si ya se aplicó, no hace nada.
+ */
+function kActualizar16dic() {
+  if (P.getProperty('K_ACT_16DIC')) { Logger.log('Ya se aplicó antes.'); return; }
+  const t = ahora_(), sello = t.fecha + ' ' + t.hora;
+  const nuevaBase = { k121: 30, k123: 20, k125: 4, k127: 4, k128: 7, k131: 34, k133: 86, k134: 24, k135: 20, k136: 16, k137: 12 };
+  const renombres = { k130: { marca: 'PULP', descripcion: '425 gr' }, k132: { descripcion: '70 gr' } };
+  Object.keys(nuevaBase).forEach(function (id) {
+    const f = fila_('KItems', id);
+    if (!f) throw new Error('No existe ' + id);
+    const base = nuevaBase[id], antes = Number(f.obj.stock_inicial) || 0, stock = Number(f.obj.stock) || 0;
+    const nuevo = stock + (base - antes);
+    escribir_('KItems', f.n, { stock_inicial: base, stock: nuevo, actualizado_en: sello });
+    Logger.log(id + ' ' + kNombre_(f.obj) + ': ' + stock + ' → ' + nuevo);
+  });
+  Object.keys(renombres).forEach(function (id) {
+    const f = fila_('KItems', id);
+    escribir_('KItems', f.n, Object.assign({ actualizado_en: sello }, renombres[id]));
+  });
+  [['Producto', 'Lata', 'FREE TEA', '', 2], ['Producto', 'Trozos durazno', 'PULP', '820 gr', 4],
+   ['Producto', 'Sabromoto', "D'GUSSTO", '250 gr', 8], ['Producto', 'Aceite', "D'GUSSTO", '', 24],
+   ['Merch', 'Bolsas', 'CIELO', 'yute', 1000]].forEach(function (s, i) {
+    agregar_('KItems', { id: 'k' + (138 + i), categoria: s[0], tipo: s[1], marca: s[2], descripcion: s[3],
+      stock_inicial: s[4], stock: s[4], activo: 'SI', creado_en: sello, actualizado_en: sello, foto: '' });
+  });
+  P.setProperty('K_ACT_16DIC', sello);
+  Logger.log('Listo. Ítems: ' + leer_('KItems').length);
+}

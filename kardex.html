@@ -292,6 +292,8 @@ async function cargar(silencio) {
   try {
     const r = await api({ tipo: 'k_datos' });
     if (!r.ok) { if (!silencio) toast(r.error || 'No se pudo cargar'); return; }
+    const oc = c => { const i = (r.categorias || []).indexOf(c); return i < 0 ? 99 : i; };
+    r.items = r.items.map((x, n) => [x, n]).sort((a, b) => oc(a[0].categoria) - oc(b[0].categoria) || a[1] - b[1]).map(x => x[0]);
     D = r; localStorage.setItem(CK, JSON.stringify(r));
   } catch (e) { if (!silencio) toast('Sin conexión: mostrando lo último guardado'); }
   pintar();
@@ -634,7 +636,7 @@ function abrirKardex(id) {
     ${puedeEditar() ? `<div class="fbtns"><button class="sbtn" id="kfB">📷 ${it.foto ? 'Cambiar foto' : 'Agregar foto del ítem'}</button>${it.foto ? '<button class="sbtn" id="kfQ" style="color:var(--bad);flex:0 0 auto">Quitar</button>' : ''}</div><input type="file" accept="image/*" capture="environment" id="kfI" class="hid">` : ''}</div>
     ${puedeEditar() ? `<div class="kx-btns"><button class="btn in" data-r="Ingreso">↓ Ingreso</button><button class="btn out" data-r="Salida" ${it.stock <= 0 ? 'disabled' : ''}>↑ Salida</button></div>` : ''}
     <div class="list">${ms.map(m => filaMov(m, false)).join('')}
-      <div class="row"><span class="dot an">•</span><span class="mi"><b>Stock inicial</b><small>Carga del Excel · 11 dic 2026</small></span><span class="q"><b class="num">${fmt(it.stock_inicial)}</b><small>saldo</small></span></div></div>
+      <div class="row"><span class="dot an">•</span><span class="mi"><b>Stock inicial</b><small>Inventario base (Excel actualizado 16 dic 2026)</small></span><span class="q"><b class="num">${fmt(it.stock_inicial)}</b><small>saldo</small></span></div></div>
   </div></div>`, 'neu', 'Kardex del ítem');
   sh.querySelectorAll('[data-r]').forEach(b => b.onclick = () => abrirReg(b.dataset.r, id));
   const kb = $('#kfB'), kq = $('#kfQ');
